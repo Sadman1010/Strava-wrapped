@@ -340,7 +340,7 @@ def create_busiest_month_image(month_label, total_activities, total_active_days,
         activity_type_hours[activity_type] += act['elapsed_time'] / 3600.0
     
     if activity_types:
-        breakdown_y = 9
+        breakdown_y = 11  # Moved up by 2 units
         ax.text(5, breakdown_y + 1.5, 'ACTIVITY BREAKDOWN',
                 fontsize=22, fontweight='bold', color=STRAVA_ORANGE,
                 ha='center', va='top', fontfamily=font_family)
@@ -421,7 +421,7 @@ def create_busiest_month_image(month_label, total_activities, total_active_days,
     plt.close()
 
 def create_runs_image(total_distance, total_hours, total_minutes, total_secs,
-                     sorted_months, month_labels, month_distances, month_paces):
+                     sorted_months, month_labels, month_distances, month_paces, total_runs, run_activities):
     """Create a Strava-inspired image focused on runs."""
     # Strava colors
     STRAVA_ORANGE = '#FC4C02'
@@ -506,15 +506,78 @@ def create_runs_image(total_distance, total_hours, total_minutes, total_secs,
                 fontsize=11, color=WHITE, ha='center', va='bottom',
                 fontfamily=font_family, alpha=0.6)
     
-    # Monthly distance line graph
-    # First move title down by 1 unit, then move both up by 4 units
-    graph_y_start = 8.5 - 1.0 + 4.0  # Start at 8.5, down 1, then up 4 = 11.5
+    # Calculate month with most runs and its total distance
+    monthly_run_counts = defaultdict(int)
+    monthly_run_distances_for_best = defaultdict(float)
+    for act in run_activities:
+        month_key = act['date'].replace(day=1)
+        monthly_run_counts[month_key] += 1
+        monthly_run_distances_for_best[month_key] += act['distance'] / 1000.0  # Convert to km
+    
+    most_runs_month = None
+    most_runs_count = 0
+    most_runs_month_label = ""
+    most_runs_distance = 0.0
+    if monthly_run_counts:
+        most_runs_month = max(monthly_run_counts.items(), key=lambda x: x[1])[0]
+        most_runs_count = monthly_run_counts[most_runs_month]
+        most_runs_month_label = most_runs_month.strftime('%b %Y')
+        most_runs_distance = monthly_run_distances_for_best[most_runs_month]
+    
+    # Stats boxes - 2 boxes matching width of metrics above
+    stats_y = 12.0  # Same level as before
+    stats_box_width = 3.5  # Same as metrics boxes above
+    stats_box_height = 1.5
+    stats_box_spacing = 0.5  # Same as metrics boxes above
+    
+    # Calculate positions for 2 boxes to match metrics above
+    total_stats_width = 2 * stats_box_width + stats_box_spacing
+    stats_start_x = (10 - total_stats_width) / 2
+    
+    # Total runs box
+    runs_box_x = stats_start_x
+    runs_stat_box = FancyBboxPatch((runs_box_x, stats_y - stats_box_height), 
+                                   stats_box_width, stats_box_height,
+                                   boxstyle="round,pad=0.1", 
+                                   linewidth=2, edgecolor=STRAVA_ORANGE,
+                                   facecolor=STRAVA_DARK_GRAY, transform=ax.transData)
+    ax.add_patch(runs_stat_box)
+    
+    ax.text(runs_box_x + stats_box_width/2, stats_y - 0.5, f"{total_runs:,}",
+            fontsize=24, fontweight='bold', color=STRAVA_ORANGE,
+            ha='center', va='center', fontfamily=font_family)
+    ax.text(runs_box_x + stats_box_width/2, stats_y - 1.2, 'TOTAL RUNS',
+            fontsize=12, fontweight='bold', color=WHITE,
+            ha='center', va='center', fontfamily=font_family)
+    
+    # Most runs month box
+    if most_runs_month:
+        most_runs_box_x = stats_start_x + stats_box_width + stats_box_spacing
+        most_runs_box = FancyBboxPatch((most_runs_box_x, stats_y - stats_box_height), 
+                                       stats_box_width, stats_box_height,
+                                       boxstyle="round,pad=0.1", 
+                                       linewidth=2, edgecolor=STRAVA_ORANGE,
+                                       facecolor=STRAVA_DARK_GRAY, transform=ax.transData)
+        ax.add_patch(most_runs_box)
+        
+        ax.text(most_runs_box_x + stats_box_width/2, stats_y - 0.3, f"{most_runs_count} runs",
+                fontsize=22, fontweight='bold', color=STRAVA_ORANGE,
+                ha='center', va='center', fontfamily=font_family)
+        ax.text(most_runs_box_x + stats_box_width/2, stats_y - 0.8, f"{most_runs_distance:.1f} km",
+                fontsize=16, fontweight='bold', color=STRAVA_ORANGE,
+                ha='center', va='center', fontfamily=font_family)
+        ax.text(most_runs_box_x + stats_box_width/2, stats_y - 1.3, f'BEST MONTH\n{most_runs_month_label}',
+                fontsize=10, fontweight='bold', color=WHITE,
+                ha='center', va='center', fontfamily=font_family)
+    
+    # Monthly distance line graph - moved up by 1 unit
+    graph_y_start = 9.0  # Moved up by 1 unit from 8.0
     ax.text(5, graph_y_start + 0.2, 'MONTHLY DISTANCE',
             fontsize=22, fontweight='bold', color=STRAVA_ORANGE,
             ha='center', va='top', fontfamily=font_family)
     
-    # Create a subplot for the line graph - move up by 4 units (0.12 + 0.16 = 0.28)
-    graph_ax = fig.add_axes([0.1, 0.28, 0.8, 0.28])
+    # Create a subplot for the line graph - moved up by 2 units
+    graph_ax = fig.add_axes([0.1, 0.20, 0.8, 0.25])  # Moved up (0.15 + 0.05 = 0.20)
     graph_ax.set_facecolor(STRAVA_DARK_GRAY)
     graph_ax.spines['bottom'].set_color(STRAVA_ORANGE)
     graph_ax.spines['top'].set_color(STRAVA_DARK_GRAY)
@@ -566,30 +629,6 @@ def create_runs_image(total_distance, total_hours, total_minutes, total_secs,
                   facecolor=STRAVA_DARK_GRAY, edgecolor=STRAVA_ORANGE,
                   labelcolor=WHITE, prop=legend_font)
         
-        # Find month with largest distance
-        max_distance_idx = month_distances.index(max(month_distances))
-        max_distance_month = month_labels[max_distance_idx]
-        max_distance_value = month_distances[max_distance_idx]
-        
-        # Display stat below graph
-        stat_y = 2.5
-        stats_box_width = 6
-        stats_box_height = 1.2
-        stats_box_x = (10 - stats_box_width) / 2
-        
-        # Draw box for max distance stat
-        stats_box = FancyBboxPatch((stats_box_x, stat_y - stats_box_height), 
-                                  stats_box_width, stats_box_height,
-                                  boxstyle="round,pad=0.1", 
-                                  linewidth=2, edgecolor=STRAVA_ORANGE,
-                                  facecolor=STRAVA_DARK_GRAY, transform=ax.transData)
-        ax.add_patch(stats_box)
-        
-        # Stat text
-        stat_text = f"Best Month: {max_distance_month} - {max_distance_value:.1f} km"
-        ax.text(5, stat_y - 0.3, stat_text,
-                fontsize=16, fontweight='bold', color=STRAVA_ORANGE,
-                ha='center', va='center', fontfamily=font_family)
     
     # Footer
     ax.text(5, 0.5, 'Generated from Strava data',
@@ -840,9 +879,10 @@ def main():
                 else:
                     monthly_run_paces.append(0)
             
+            total_runs = len(run_activities)
             create_runs_image(total_run_distance, total_run_hours, total_run_minutes,
                             total_run_secs, sorted_run_months, run_month_labels, 
-                            run_month_distances, monthly_run_paces)
+                            run_month_distances, monthly_run_paces, total_runs, run_activities)
     else:
         print("\nSkipping image generation (matplotlib not available)")
 
